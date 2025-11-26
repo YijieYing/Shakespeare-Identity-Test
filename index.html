@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Which Shakespeare Character Are You?</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- 引入古典衬线字体 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+SC:wght@300;500;700&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  
+  <style>
+    /* === 基础重置 === */
+    * { box-sizing: border-box; }
+    
+    :root {
+      --bg-color: #050505;
+      --text-main: #e0e0e0;
+      --text-muted: #888;
+      --accent-color: #b91c1c; /* 暗红色，类似血色或戏剧幕布 */
+      --font-en: "Playfair Display", "Cinzel", serif;
+      --font-zh: "Noto Serif SC", serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-zh);
+      color: var(--text-main);
+      /* 关键修改：body 背景必须透明，否则会遮挡 z-index: -1 的背景层 */
+      background-color: transparent;
+    }
+
+    /* === 动态背景层 === */
+    #dynamic-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background-size: cover;
+      background-position: center;
+      transition: opacity 1s ease, filter 1s ease, background-image 1s ease-in-out;
+      
+      background-color: var(--bg-color);
+      opacity: 1; 
+      filter: grayscale(70%) contrast(110%) brightness(0.8); 
+    }
+
+    /* 结果展示模式：提亮背景 */
+    #dynamic-bg.result-mode {
+      filter: grayscale(30%) contrast(110%) brightness(0.7);
+    }
+
+    /* 背景遮罩 */
+    #dynamic-bg::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      /* 左侧深黑以衬托文字，右侧透明以露出图片 */
+      background: linear-gradient(90deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.6) 45%, rgba(0,0,0,0.1) 100%);
+      pointer-events: none;
+    }
+
+    /* === 主容器 === */
+    .container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      z-index: 10;
+      padding: 4rem 6%; /* 左侧留出更多空间 */
+    }
+
+    /* === 通用排版 === */
+    h1 {
+      font-family: var(--font-en);
+      font-weight: 700;
+      margin: 0;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+    }
+    
+    p, span, div {
+      letter-spacing: 0.05em;
+    }
+
+    /* === 顶部控制区 (右上角) === */
+    .top-controls {
+      position: absolute;
+      right: 2rem;
+      top: 2rem;
+      display: flex;
+      gap: 1.5rem;
+      z-index: 20;
+    }
+    
+    .text-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-en);
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      transition: color 0.3s;
+      padding: 0;
+    }
+    .text-btn:hover {
+      color: var(--text-main);
+      text-decoration: line-through; /* 风格化的交互 */
+    }
+
+    /* === 屏幕切换逻辑 === */
+    .screen {
+      display: none;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+    }
+    .screen.active {
+      display: flex;
+      opacity: 1;
+    }
+
+    /* ===========================
+       1. 开始画面
+       =========================== */
+    #start-screen {
+      flex-direction: column;
+      justify-content: center; /* 垂直居中 */
+      align-items: flex-start; /* 左对齐 */
+      max-width: 600px; /* 限制文字宽度 */
+    }
+
+    .main-title {
+      font-size: clamp(3rem, 6vw, 5rem);
+      color: #fff;
+      margin-bottom: 0.5rem;
+      text-shadow: 0 0 20px rgba(0,0,0,0.8);
+      position: relative;
+    }
+    
+    /* 标题下的装饰线 */
+    .main-title::after {
+      content: "";
+      display: block;
+      width: 60px;
+      height: 2px;
+      background: var(--accent-color);
+      margin-top: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .subtitle {
+      font-size: 1.1rem;
+      color: var(--text-muted);
+      margin-bottom: 3rem;
+      font-style: italic;
+      max-width: 80%;
+      line-height: 1.6;
+    }
+
+    /* 菜单区域 */
+    .menu-group {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      border-left: 1px solid rgba(255,255,255,0.1);
+      padding-left: 2rem;
+    }
+
+    .mode-label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      margin-bottom: 0.5rem;
+      letter-spacing: 0.2em;
+    }
+
+    .mode-options {
+      display: flex;
+      gap: 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .mode-text {
+      font-family: var(--font-zh);
+      font-size: 1rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      position: relative;
+      transition: all 0.3s;
+      padding-bottom: 4px;
+    }
+    
+    .mode-text:hover {
+      color: #fff;
+    }
+
+    .mode-text.active {
+      color: #fff;
+      font-weight: bold;
+    }
+    /* 选中时的下划线 */
+    .mode-text.active::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 1px;
+      background: var(--accent-color);
+      box-shadow: 0 0 8px var(--accent-color);
+    }
+
+    /* 开始按钮 */
+    .start-menu-item {
+      font-family: var(--font-en);
+      font-size: 1.8rem;
+      color: #fff;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.3s;
+      position: relative;
+      width: fit-content;
+    }
+
+    .start-menu-item:hover {
+      color: var(--accent-color);
+      letter-spacing: 0.05em;
+      text-shadow: 0 0 10px rgba(185, 28, 28, 0.4);
+    }
+
+    /* ===========================
+       2. 答题界面
+       =========================== */
+    #quiz-screen {
+      flex-direction: column;
+      justify-content: center;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+
+    .question-meta {
+      font-family: var(--font-en);
+      color: var(--accent-color);
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+
+    .question-text {
+      font-size: 2rem;
+      line-height: 1.4;
+      margin-bottom: 3rem;
+      font-weight: 300;
+      border-left: 2px solid var(--text-muted);
+      padding-left: 1.5rem;
+    }
+
+    .options-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+      width: 100%;
+    }
+
+    .option-item {
+      padding: 1.2rem 1.5rem;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(0,0,0,0.3);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 1.1rem;
+      transition: all 0.3s ease;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .option-item::before {
+      content: "◇";
+      margin-right: 15px;
+      font-size: 0.8rem;
+      opacity: 0.5;
+      transition: all 0.3s;
+    }
+
+    .option-item:hover {
+      background: rgba(255,255,255,0.05);
+      border-color: var(--text-main);
+      color: var(--text-main);
+    }
+
+    .option-item:hover::before {
+      content: "◆";
+      color: var(--accent-color);
+      opacity: 1;
+    }
+
+    .option-item.selected {
+      background: rgba(185, 28, 28, 0.1);
+      border-color: var(--accent-color);
+      color: #fff;
+    }
+    .option-item.selected::before {
+      content: "◆";
+      color: var(--accent-color);
+    }
+
+    .nav-buttons {
+      margin-top: 3rem;
+      display: flex;
+      gap: 2rem;
+    }
+    
+    .nav-btn {
+      background: none;
+      border: 1px solid transparent;
+      border-bottom: 1px solid var(--text-muted);
+      color: var(--text-muted);
+      padding: 0.5rem 0;
+      font-family: var(--font-zh);
+      cursor: pointer;
+      font-size: 1rem;
+      transition: all 0.3s;
+    }
+    .nav-btn:hover {
+      color: #fff;
+      border-bottom-color: #fff;
+    }
+    .nav-btn-primary {
+      color: var(--text-main);
+      border-bottom: 1px solid var(--text-main);
+      font-weight: bold;
+    }
+    .nav-btn-primary:hover {
+      color: var(--accent-color);
+      border-bottom-color: var(--accent-color);
+    }
+
+    /* === 3. 结果界面 === */
+    #result-screen {
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+
+    .result-pretitle {
+      font-family: var(--font-en);
+      font-size: 1rem;
+      letter-spacing: 0.3em;
+      color: var(--text-muted);
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+    }
+
+    .result-name {
+      font-family: var(--font-en);
+      font-size: 4rem;
+      color: var(--accent-color);
+      margin-bottom: 0.5rem;
+      text-shadow: 0 0 30px rgba(0,0,0,0.8);
+      font-weight: 700;
+    }
+
+    .result-tagline {
+      font-size: 1.5rem;
+      font-style: italic;
+      margin-bottom: 2rem;
+      color: #fff;
+      font-weight: 300;
+    }
+
+    .result-divider {
+      width: 100px;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, #fff, transparent);
+      margin: 0 auto 2rem auto;
+    }
+
+    .result-desc {
+      max-width: 600px;
+      font-size: 1.1rem;
+      line-height: 2;
+      color: #ccc;
+      margin-bottom: 3rem;
+    }
+
+    .action-row {
+      display: flex;
+      gap: 2rem;
+    }
+
+    /* 手机端适配 */
+    @media (max-width: 768px) {
+      .container { padding: 2rem; }
+      .main-title { font-size: 2.5rem; }
+      #start-screen { align-items: flex-start; }
+      .menu-group { border-left: none; padding-left: 0; }
+      .start-menu-item { font-size: 1.5rem; }
+      .question-text { font-size: 1.4rem; padding-left: 1rem; }
+      .result-name { font-size: 2.8rem; }
+      .top-controls { top: 1rem; right: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 背景容器 -->
+  <div id="dynamic-bg"></div>
+
+  <div class="container">
+    <!-- 顶部极简控制 -->
+    <div class="top-controls">
+      <button id="lang-toggle" class="text-btn">中 / EN</button>
+      <button id="music-toggle" class="text-btn">Sound Off</button>
+    </div>
+
+    <!-- 这里的src会在JS中根据场景动态切换 -->
+    <audio id="bgm" src="" loop></audio>
+
+    <!-- 1. 开始界面 -->
+    <div id="start-screen" class="screen active">
+      <h1 class="main-title" id="title-start">Which Shakespeare<br>Character Are You?</h1>
+      
+      <div class="subtitle" id="subtitle-start">
+        在命运的舞台上，每个人都扮演着一个角色。<br>
+        悲剧的深沉，或是喜剧的机智，哪一个是你灵魂的底色？
+      </div>
+
+      <div class="menu-group">
+        <!-- 范围选择 -->
+        <div>
+          <div class="mode-label" id="mode-title">Range</div>
+          <div class="mode-options">
+            <span class="mode-text active" data-mode="all" id="mode-all">All Roles</span>
+            <span class="mode-text" data-mode="tragedy" id="mode-tragedy">Tragedy</span>
+            <span class="mode-text" data-mode="comedy" id="mode-comedy">Comedy</span>
+          </div>
+        </div>
+
+        <!-- 开始按钮 -->
+        <button class="start-menu-item" id="start-btn">Start The Play</button>
+      </div>
+    </div>
+
+    <!-- 2. 答题界面 -->
+    <div id="quiz-screen" class="screen">
+      <div class="question-meta">
+        <span id="question-counter">Scene I</span>
+      </div>
+      
+      <div class="question-text" id="question-text">
+        <!-- 问题文本 -->
+      </div>
+
+      <ul class="options-list" id="options-list">
+        <!-- 选项JS生成 -->
+      </ul>
+
+      <div class="nav-buttons">
+        <!-- Prev Button is always hidden in branching logic, as the path changes. We will hide it dynamically. -->
+        <button class="nav-btn" id="prev-btn">PREV</button>
+        <button class="nav-btn nav-btn-primary" id="next-btn">NEXT</button>
+      </div>
+    </div>
+
+    <!-- 3. 结果界面 -->
+    <div id="result-screen" class="screen">
+      <div class="result-pretitle">Your Soul Reflects</div>
+      <div class="result-name" id="result-name">HAMLET</div>
+      <div class="result-divider"></div>
+      <div class="result-tagline" id="result-tagline">"To be, or not to be..."</div>
+      <div class="result-desc" id="result-desc">
+        你敏感细腻，对真相有执念。虽然容易犹豫，但因为你从不欺骗自己的灵魂。
+      </div>
+      
+      <div class="action-row">
+        <button class="nav-btn" id="back-home-btn">Return Title</button>
+        <button class="nav-btn nav-btn-primary" id="restart-btn">Reincarnate</button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* ---------------------------------------------------------
+      【资源接口配置】 Resource Configuration
+      ---------------------------------------------------------
+    */
+    const resources = {
+      start: {
+        bg: "start.png", // 黑色舞台/帷幕
+        bgm: "bgm.mp3" // 默认全局BGM
+      },
+      
+      // 新增了更多场景以支持分叉剧情
+      scenes: {
+        "study-room": "https://images.unsplash.com/photo-1519074069444-1ba4fff66d16?q=80&w=2544&auto=format&fit=crop", // 内省/思考
+        "rain-window": "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?q=80&w=2544&auto=format&fit=crop", // 痛苦/孤独 (新增，用于黑暗抉择)
+        "garden-sunlit": "https://images.unsplash.com/photo-1534710961216-75c88202f43e?q=80&w=2576&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", // 社交/光明
+        "seaside-cliff": "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?q=80&w=2574&auto=format&fit=crop", // 抉择/命运
+        "tragedy-hall": "https://images.unsplash.com/photo-1514539079130-25950c84af65?q=80&w=2669&auto=format&fit=crop", // 冲突/黑暗
+        "comedy-street": "https://images.unsplash.com/photo-1604601638406-edc29b54dcf7?q=80&w=928&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", // 轻松/街头 (新增，用于喜剧策略)
+        "ancient-library": "https://images.unsplash.com/photo-1576414160011-98dfab3aa889?q=80&w=1740&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", // 知识/理性
+        "court-gossip": "https://images.unsplash.com/photo-1618498081964-ab0c002e0935?q=80&w=687&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", // 社交/八卦
+        "deep-forest": "https://images.unsplash.com/photo-1448375240586-882707db888b?q=80&w=1740&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", // 隐居/自然
+        "battlefield": "https://images.unsplash.com/photo-1600081729801-fd151cba450f?q=80&w=1740&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", // 战斗/行动
+      },
+
+      // 角色专属配置
+      characters: {
+        hamlet: { bg: "https://images.unsplash.com/photo-1505664194779-8beaceb93744?q=80&w=2670&auto=format&fit=crop", bgm: "tragedy_bgm.MP3" },
+        macbeth: { bg: "https://images.unsplash.com/photo-1604948501466-4e9c339b9c24?q=80&w=1740&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "tragedy_bgm.MP3" },
+        lear: { bg: "https://images.unsplash.com/photo-1581435036873-9d95ef9caa08?q=80&w=687&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "tragedy_bgm.MP3" },
+        othello: { bg: "https://images.unsplash.com/photo-1554332208-9dfebcc48334?q=80&w=1738&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "tragedy_bgm.MP3" },
+        viola: { bg: "https://images.unsplash.com/photo-1534447677768-be436bb09401?q=80&w=2694&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "comedy_bgm.MP3" },
+        falstaff: { bg: "https://images.unsplash.com/photo-1597290282695-edc43d0e7129?q=80&w=1750&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "comedy_bgm.MP3" },
+        rosalind: { bg: "https://images.unsplash.com/photo-1470115636492-6d2b56f9146d?q=80&w=1740&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "comedy_bgm.MP3" },
+        beatrice: { bg: "https://images.unsplash.com/photo-1516726817505-f5ed825624d8?q=80&w=2582&auto=format&fit=crop", bgm: "comedy_bgm.MP3" },
+        horatio: { bg: "https://images.unsplash.com/photo-1444464666168-49d633b86797?q=80&w=2669&auto=format&fit=crop", bgm: "tragedy_bgm.MP3" },
+        portia: { bg: "https://images.unsplash.com/photo-1687066817520-04c7448d90d0?q=80&w=687&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "comedy_bgm.MP3" },
+        titania: { bg: "https://images.unsplash.com/photo-1616463647769-338295dcb66d?q=80&w=667&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D", bgm: "comedy_bgm.MP3" },
+        prospero: { bg: "https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?q=80&w=2574&auto=format&fit=crop", bgm: "tragedy_bgm.MP3" }
+      }
+    };
+
+
+    /* ---------- 逻辑配置 ---------- */
+    let currentLang = "zh";
+    let currentMode = "all";
+
+    const texts = {
+      zh: {
+        titleHTML: "Which Shakespeare<br>Character Are You?",
+        subtitleStart: "在命运的舞台上，每个人都扮演着一个角色。悲剧的深沉，或是喜剧的机智，哪一个是你灵魂的底色？",
+        modeTitle: "选择范围",
+        modeAll: "全部角色",
+        //modeTragedy: "悲剧",
+        //modeComedy: "喜剧",
+        startBtn: "开始测试",
+        prev: "上一幕",
+        next: "下一幕",
+        viewResult: "揭晓命运",
+        selectAlert: "请做出你的选择...",
+        resultPre: "你的灵魂映射",
+        restart: "重新测试",
+        backHome: "返回标题",
+        questionCounter: (idx) => `Scene ${toRoman(idx)}`, // 罗马数字
+      },
+      en: {
+        titleHTML: "Which Shakespeare<br>Character Are You?",
+        subtitleStart: "All the world's a stage, and all the men and women merely players. Which part is yours?",
+        modeTitle: "Range",
+        modeAll: "All Roles",
+        modeTragedy: "Tragedy",
+        modeComedy: "Comedy",
+        startBtn: "Start The Play",
+        prev: "Prev Scene",
+        next: "Next Scene",
+        viewResult: "Reveal Fate",
+        selectAlert: "Please make a choice...",
+        resultPre: "Your Soul Reflects",
+        restart: "Reincarnate",
+        backHome: "Return Title",
+        questionCounter: (idx) => `Scene ${toRoman(idx)}`,
+      },
+    };
+
+    function toRoman(num) {
+      const roman = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+      return roman[num - 1] || num;
+    }
+
+// --- 核心问题配置 ---
+// nextQId: 决定下一题的ID，若为 null/undefined 则视为终点题
+const questionsByLang = {
+  zh: {
+    // Q1: 分叉点 - 核心应对方式
+    "Q1": {
+      scene: "seaside-cliff",
+      text: "假设你正处在一个压力特别大的阶段（考试、项目、人际都堆在一起），你第一反应更接近哪一种？",
+      options: [
+        { text: "先冷静下来，一个人想清楚所有选择和后果。", type: "hamlet", nextQId: "Q2_A" },
+        { text: "先观察周围的人和环境，看看局势怎么走再调整自己。", type: "rosalind", nextQId: "Q2_B" },
+        { text: "给自己定一个强硬的目标，然后一路硬顶过去。", type: "macbeth", nextQId: "Q2_A" },
+        { text: "先让自己放松下来，吃点好吃的、刷点好玩的缓一缓。", type: "falstaff", nextQId: "Q2_B" }
+      ]
+    },
+
+    // ===== A 路径（偏严肃 / 反思向）共 9 题 + Q_FINAL =====
+
+    // Q2_A：信息与原则
+    "Q2_A": {
+      scene: "ancient-library",
+      text: "在自习室，你无意中看到一份“只有你注意到”的重要信息，它能给你带来优势，但对别人不太公平。你会？",
+      options: [
+        { text: "先保存下来，琢磨有没有不伤害别人的使用方式。", type: "prospero", nextQId: "Q3_A" },
+        { text: "当作没看见，直接略过，免得良心不安。", type: "horatio", nextQId: "Q3_A" },
+        { text: "毫不犹豫地利用，机会本来就留给有准备的人。", type: "macbeth", nextQId: "Q3_A" },
+        { text: "记在心里，以后再看有没有合适的时机拿出来。", type: "titania", nextQId: "Q3_A" }
+      ]
+    },
+
+    // Q3_A：团队与冲突
+    "Q3_A": {
+      scene: "battlefield",
+      text: "在一个需要合作完成的重要项目里，有人明显拖后腿，甚至在背后说你的坏话。你更可能？",
+      options: [
+        { text: "开始反复怀疑是不是自己哪里做得不够好。", type: "hamlet", nextQId: "Q4_A" },
+        { text: "当面质问，哪怕场面尴尬也要把话说开。", type: "othello", nextQId: "Q4_A" },
+        { text: "在公开场合点出问题，让所有人都看见现实。", type: "lear", nextQId: "Q4_A" },
+        { text: "先把项目做完，再慢慢调整自己和对方的距离。", type: "horatio", nextQId: "Q4_A" }
+      ]
+    },
+
+    // Q4_A：后果已定
+    "Q4_A": {
+      scene: "rain-window",
+      text: "某个决定已经造成了你无法完全弥补的后果，这时你会更倾向？",
+      options: [
+        { text: "反复回想整个过程，试图从中找到一点意义。", type: "hamlet", nextQId: "Q5_A" },
+        { text: "把精力放在“怎么把局面扳回来”上，哪怕代价更大。", type: "macbeth", nextQId: "Q5_A" },
+        { text: "承认自己搞砸了，让一切慢慢冷却，重新开始。", type: "lear", nextQId: "Q5_A" },
+        { text: "坦然承担责任，但不反复讲这件事。", type: "othello", nextQId: "Q5_A" }
+      ]
+    },
+
+    // Q5_A：机会与代价
+    "Q5_A": {
+      scene: "tragedy-hall",
+      text: "有人向你提出一个“看上去收益很大，但不完全干净”的合作机会。你会？",
+      options: [
+        { text: "先往最坏的方向想一遍，再决定要不要碰。", type: "hamlet", nextQId: "Q6_A" },
+        { text: "权衡利弊，如果收益足够大就先拿下再说。", type: "macbeth", nextQId: "Q6_A" },
+        { text: "明确拒绝，对方如果因此疏远你也无所谓。", type: "prospero", nextQId: "Q6_A" },
+        { text: "心里保持警惕，表面上保持基本客气。", type: "horatio", nextQId: "Q6_A" }
+      ]
+    },
+
+    // Q6_A：牵连他人
+    "Q6_A": {
+      scene: "study-room",
+      text: "你的一个小失误，让别人被老师/领导误会了，你知道真相但没人问你。你会？",
+      options: [
+        { text: "主动解释清楚，把责任揽回到自己身上。", type: "lear", nextQId: "Q7_A" },
+        { text: "先观察对方的反应，再决定要不要说。", type: "horatio", nextQId: "Q7_A" },
+        { text: "告诉当事人这件事，再一起想怎么处理。", type: "othello", nextQId: "Q7_A" },
+        { text: "下次尽量多帮对方一点，当作一种补偿。", type: "hamlet", nextQId: "Q7_A" }
+      ]
+    },
+
+    // Q7_A：独处与反省
+    "Q7_A": {
+      scene: "deep-forest",
+      text: "某天晚上你一个人走路回家，耳机里放着熟悉的歌，你更可能在想什么？",
+      options: [
+        { text: "最近有哪些话说得太重或太轻了。", type: "hamlet", nextQId: "Q8_A" },
+        { text: "如果能重来一次，自己会不会选完全不一样的路。", type: "lear", nextQId: "Q8_A" },
+        { text: "现在手上有哪些资源可以再规划一下。", type: "prospero", nextQId: "Q8_A" },
+        { text: "谁是真正在意你的人，谁只是路过。", type: "othello", nextQId: "Q8_A" }
+      ]
+    },
+
+    // Q8_A：规则与尺度
+    "Q8_A": {
+      scene: "ancient-library",
+      text: "你负责制定一条“大家都要遵守”的规则，你会更在意？",
+      options: [
+        { text: "严一点，免得被人钻空子。", type: "macbeth", nextQId: "Q9_A" },
+        { text: "松一点，给人留一点回旋余地。", type: "portia", nextQId: "Q9_A" },
+        { text: "把规则写得尽量清楚，让误会尽量少。", type: "hamlet", nextQId: "Q9_A" },
+        { text: "让执行的人有一定自由裁量空间。", type: "horatio", nextQId: "Q9_A" }
+      ]
+    },
+
+    // Q9_A：真正在意的东西
+    "Q9_A": {
+      scene: "rain-window",
+      text: "设想有一天事情都不太顺，你最不想失去的是什么？",
+      options: [
+        { text: "自己判断事情的那套标准。", type: "hamlet", nextQId: "Q10_A" },
+        { text: "被信任、被认真对待的感觉。", type: "lear", nextQId: "Q10_A" },
+        { text: "对某些人的那份真诚。", type: "othello", nextQId: "Q10_A" },
+        { text: "做成事情、掌控节奏的能力。", type: "macbeth", nextQId: "Q10_A" }
+      ]
+    },
+
+    // Q10_A：关键一日
+    "Q10_A": {
+      scene: "battlefield",
+      text: "在一个“成败都很关键”的日子前一晚（比如答辩/面试/比赛），你更像会对自己说？",
+      options: [
+        { text: "“就当是一次认真体验，结果怎样都先看清过程。”", type: "hamlet", nextQId: "Q_FINAL" },
+        { text: "“无论如何，别再逃避了。”", type: "lear", nextQId: "Q_FINAL" },
+        { text: "“既然走到这一步，就把所有筹码都压上去吧。”", type: "macbeth", nextQId: "Q_FINAL" },
+        { text: "“如果这次搞砸了，我也会学着接住后果。”", type: "othello", nextQId: "Q_FINAL" }
+      ]
+    },
+
+    // ===== B 路径（偏社交 / 机智向）共 9 题 + Q_FINAL =====
+
+    // Q2_B：被调侃
+    "Q2_B": {
+      scene: "court-gossip",
+      text: "在一次多人聚会上，有人开了一个有点冲的玩笑，说到你身上。你会？",
+      options: [
+        { text: "立刻用更好笑又更聪明的话回击回去。", type: "beatrice", nextQId: "Q3_B" },
+        { text: "笑笑带过，顺势把话题引到别的方向。", type: "falstaff", nextQId: "Q3_B" },
+        { text: "接住对方的话，再反转成一个你更熟悉的话题。", type: "rosalind", nextQId: "Q3_B" },
+        { text: "记在心里，事后再单独跟对方聊聊边界。", type: "portia", nextQId: "Q3_B" }
+      ]
+    },
+
+    // Q3_B：新圈子
+    "Q3_B": {
+      scene: "deep-forest",
+      text: "你突然要去参加一个完全不熟悉的圈子活动（比如一个新社团/行业聚会），你会？",
+      options: [
+        { text: "迅速调整状态，把自己当成体验不同角色的机会。", type: "viola", nextQId: "Q4_B" },
+        { text: "稍微夸张一点表现自己，让大家更容易记住你。", type: "falstaff", nextQId: "Q4_B" },
+        { text: "先用稳重、靠谱的一面出现，慢慢再展现幽默。", type: "portia", nextQId: "Q4_B" },
+        { text: "先多听少说，只在必要的时候插几句。", type: "horatio", nextQId: "Q4_B" }
+      ]
+    },
+
+    // Q4_B：误会与道歉
+    "Q4_B": {
+      scene: "comedy-street",
+      text: "一个你在乎的人因为误会对你非常生气，你知道解释起来会很复杂，你会？",
+      options: [
+        { text: "先用行动示好，等情绪降下来再慢慢解释。", type: "viola", nextQId: "Q5_B" },
+        { text: "直接道歉，但还是会用几句带玩笑的方式说清楚。", type: "beatrice", nextQId: "Q5_B" },
+        { text: "设计一个小小的“剧情”，让对方在其中自然发现真相。", type: "rosalind", nextQId: "Q5_B" },
+        { text: "准备一份实实在在的补偿，比如时间、帮忙或礼物。", type: "portia", nextQId: "Q5_B" }
+      ]
+    },
+
+    // Q5_B：恶作剧的边界
+    "Q5_B": {
+      scene: "court-gossip",
+      text: "你和朋友准备搞一个玩笑，如果控制不好会让某人有点难堪。你会？",
+      options: [
+        { text: "主动接手“台词”，保证好笑但不至于伤人。", type: "beatrice", nextQId: "Q6_B" },
+        { text: "把玩笑改得更温柔一点，重点是气氛好。", type: "rosalind", nextQId: "Q6_B" },
+        { text: "建议换个对象或换种方式，避免谁成为“出气筒”。", type: "portia", nextQId: "Q6_B" },
+        { text: "照搞不误，事后请对方吃喝赔罪。", type: "falstaff", nextQId: "Q6_B" }
+      ]
+    },
+
+    // Q6_B：行程冲突
+    "Q6_B": {
+      scene: "garden-sunlit",
+      text: "周末你被两拨人同时约了：一边是老朋友聚会，一边是可能发展得更进一步的对象，你会？",
+      options: [
+        { text: "优先老朋友，恋爱可以慢一点，但友情不想失约。", type: "beatrice", nextQId: "Q7_B" },
+        { text: "优先那位对象，毕竟这种机会不常有。", type: "viola", nextQId: "Q7_B" },
+        { text: "想办法“拼场”，比如先去一边再杀去另一边。", type: "rosalind", nextQId: "Q7_B" },
+        { text: "坦白说明情况，让对方自己决定哪边更在意。", type: "portia", nextQId: "Q7_B" }
+      ]
+    },
+
+    // Q7_B：小小享受
+    "Q7_B": {
+      scene: "comedy-street",
+      text: "你钱包有点紧，只能在“好吃的一顿”和“一件有纪念意义的小东西”之间选一个，你会？",
+      options: [
+        { text: "先吃再说，好心情比什么都重要。", type: "falstaff", nextQId: "Q8_B" },
+        { text: "买纪念品，它可以提醒你这段时间。", type: "portia", nextQId: "Q8_B" },
+        { text: "买点能分享的零食或小物，再当成纪念。", type: "rosalind", nextQId: "Q8_B" },
+        { text: "选一个很普通的东西，用一段有趣的故事“封印”它。", type: "beatrice", nextQId: "Q8_B" }
+      ]
+    },
+
+    // Q8_B：别人眼中的你
+    "Q8_B": {
+      scene: "study-room",
+      text: "你发现大家误以为你和某个人关系特别好（甚至有点暧昧），但实际上并不是。你会？",
+      options: [
+        { text: "先看看这误会会发展到什么程度，再决定要不要澄清。", type: "rosalind", nextQId: "Q9_B" },
+        { text: "找个轻松的时机含蓄澄清一下，不让对方尴尬。", type: "viola", nextQId: "Q9_B" },
+        { text: "直接开玩笑否认，还顺便调侃大家的八卦能力。", type: "beatrice", nextQId: "Q9_B" },
+        { text: "不主动说破，反正真正重要的人知道真实情况。", type: "horatio", nextQId: "Q9_B" }
+      ]
+    },
+
+    // Q9_B：深夜问题
+    "Q9_B": {
+      scene: "deep-forest",
+      text: "某次深夜聊天，对方问你：“你最近最害怕的是什么？”你更可能怎么答？",
+      options: [
+        { text: "“害怕突然变得太严肃，连自己都笑不出来。”", type: "falstaff", nextQId: "Q10_B" },
+        { text: "“害怕承认自己比表面看起来更在乎一些人。”", type: "viola", nextQId: "Q10_B" },
+        { text: "“害怕有一天，再也没人愿意跟我讲真话。”", type: "portia", nextQId: "Q10_B" },
+        { text: "“害怕很多还没讲完的故事被迫匆匆收场。”", type: "rosalind", nextQId: "Q10_B" }
+      ]
+    },
+
+    // Q10_B：统一解释
+    "Q10_B": {
+      scene: "comedy-street",
+      text: "如果有一天你需要向一群人一次性解释清楚一大堆误会，你会怎么设计这场“说明会”？",
+      options: [
+        { text: "让每个人先讲自己当初误会的版本，再一起笑着对比。", type: "rosalind", nextQId: "Q_FINAL" },
+        { text: "先把话说得有点尖锐，最后再收成比较温柔的结尾。", type: "beatrice", nextQId: "Q_FINAL" },
+        { text: "模拟一场“审判现场”，最后对所有人都给出体面的结局。", type: "portia", nextQId: "Q_FINAL" },
+        { text: "干脆先请大家吃喝，气氛舒服了再说“其实都没那么严重”。", type: "falstaff", nextQId: "Q_FINAL" }
+      ]
+    },
+
+    // 通用结尾题
+    "Q_FINAL": {
+      scene: "garden-sunlit",
+      text: "你认为在一段复杂的关系中，最重要的品质是什么？",
+      options: [
+        { text: "无条件的忠诚，即使意味着牺牲。", type: "othello" },
+        { text: "清醒的判断力，不被表象蒙蔽。", type: "hamlet" },
+        { text: "灵活的适应力，能屈能伸。", type: "viola" },
+        { text: "不绝的幽默感和生活的乐趣。", type: "falstaff" }
+      ]
+    }
+  },
+
+  en: {
+    // Q1: Branching – basic coping style
+    "Q1": {
+      scene: "seaside-cliff",
+      text: "Imagine you’re in a very stressful period (exams, projects, relationships all at once). What’s your first instinct?",
+      options: [
+        { text: "Calm down and think through every option and consequence on your own.", type: "hamlet", nextQId: "Q2_A" },
+        { text: "Watch how people and the situation move first, then adjust yourself.", type: "rosalind", nextQId: "Q2_B" },
+        { text: "Set a hard goal and push through it with sheer willpower.", type: "macbeth", nextQId: "Q2_A" },
+        { text: "Let yourself relax a bit—food, fun, and a small break first.", type: "falstaff", nextQId: "Q2_B" }
+      ]
+    },
+
+    // ===== A Path (more serious / reflective) =====
+
+    "Q2_A": {
+      scene: "ancient-library",
+      text: "In a quiet study room, you notice an important piece of information that others seem to have missed. It could give you an advantage, but feels a bit unfair. You…",
+      options: [
+        { text: "Keep it and think hard about a way to use it without hurting others.", type: "prospero", nextQId: "Q3_A" },
+        { text: "Ignore it and move on; you don’t want the guilt.", type: "horatio", nextQId: "Q3_A" },
+        { text: "Use it directly. Opportunities are for those who notice them.", type: "macbeth", nextQId: "Q3_A" },
+        { text: "File it away in your memory and see if it becomes useful later.", type: "titania", nextQId: "Q3_A" }
+      ]
+    },
+
+    "Q3_A": {
+      scene: "battlefield",
+      text: "In a group project, someone clearly slacks off and even speaks badly of you behind your back. You are more likely to…",
+      options: [
+        { text: "Start doubting whether you did something wrong yourself.", type: "hamlet", nextQId: "Q4_A" },
+        { text: "Confront them directly, even if it gets awkward.", type: "othello", nextQId: "Q4_A" },
+        { text: "Point out the problem openly so everyone sees what’s going on.", type: "lear", nextQId: "Q4_A" },
+        { text: "Finish the project first, then quietly adjust your distance from them.", type: "horatio", nextQId: "Q4_A" }
+      ]
+    },
+
+    "Q4_A": {
+      scene: "rain-window",
+      text: "A decision you made has led to consequences you can’t fully fix anymore. At that point you tend to…",
+      options: [
+        { text: "Replay the whole story in your head, looking for some meaning in it.", type: "hamlet", nextQId: "Q5_A" },
+        { text: "Put all your focus on how to salvage the situation, even at higher cost.", type: "macbeth", nextQId: "Q5_A" },
+        { text: "Admit you messed up, let it cool down, and plan a fresh start.", type: "lear", nextQId: "Q5_A" },
+        { text: "Own the responsibility calmly, but avoid talking about it too much.", type: "othello", nextQId: "Q5_A" }
+      ]
+    },
+
+    "Q5_A": {
+      scene: "tragedy-hall",
+      text: "Someone offers you a chance that looks very rewarding but not entirely clean. You…",
+      options: [
+        { text: "First imagine the worst-case scenario, then decide whether to touch it.", type: "hamlet", nextQId: "Q6_A" },
+        { text: "Weigh pros and cons—if the gain is big enough, you go for it.", type: "macbeth", nextQId: "Q6_A" },
+        { text: "Decline clearly, even if it cools the relationship.", type: "prospero", nextQId: "Q6_A" },
+        { text: "Stay polite but cautious, and keep your guard up.", type: "horatio", nextQId: "Q6_A" }
+      ]
+    },
+
+    "Q6_A": {
+      scene: "study-room",
+      text: "A small mistake of yours makes someone else get blamed by a teacher/boss. You know the truth, but no one asks you. You…",
+      options: [
+        { text: "Step up and explain, pulling the responsibility back onto yourself.", type: "lear", nextQId: "Q7_A" },
+        { text: "Watch their reaction first, then decide whether to speak.", type: "horatio", nextQId: "Q7_A" },
+        { text: "Tell the person involved and figure out together how to handle it.", type: "othello", nextQId: "Q7_A" },
+        { text: "Quietly help them more in the future as a form of compensation.", type: "hamlet", nextQId: "Q7_A" }
+      ]
+    },
+
+    "Q7_A": {
+      scene: "deep-forest",
+      text: "Walking home alone at night with music in your ears, you’re most likely thinking about…",
+      options: [
+        { text: "What you’ve said too harshly—or too softly—recently.", type: "hamlet", nextQId: "Q8_A" },
+        { text: "Whether, if you could restart, you’d choose a completely different path.", type: "lear", nextQId: "Q8_A" },
+        { text: "How to rearrange your current resources and plans.", type: "prospero", nextQId: "Q8_A" },
+        { text: "Who truly cares about you, and who is just passing through.", type: "othello", nextQId: "Q8_A" }
+      ]
+    },
+
+    "Q8_A": {
+      scene: "ancient-library",
+      text: "You’re asked to design a rule that everyone has to follow. What do you care about most?",
+      options: [
+        { text: "Keep it strict so people can’t easily game the system.", type: "macbeth", nextQId: "Q9_A" },
+        { text: "Leave some looseness so people have room to breathe.", type: "portia", nextQId: "Q9_A" },
+        { text: "Write it as clearly as possible to minimize misunderstandings.", type: "hamlet", nextQId: "Q9_A" },
+        { text: "Build in some flexibility for whoever enforces it.", type: "horatio", nextQId: "Q9_A" }
+      ]
+    },
+
+    "Q9_A": {
+      scene: "rain-window",
+      text: "Picture a time when nothing seems to go smoothly. What would you least want to lose?",
+      options: [
+        { text: "Your personal standards for judging right and wrong.", type: "hamlet", nextQId: "Q10_A" },
+        { text: "The feeling of being trusted and taken seriously.", type: "lear", nextQId: "Q10_A" },
+        { text: "Your sincerity toward certain people.", type: "othello", nextQId: "Q10_A" },
+        { text: "Your ability to make things happen and steer the pace.", type: "macbeth", nextQId: "Q10_A" }
+      ]
+    },
+
+    "Q10_A": {
+      scene: "battlefield",
+      text: "On the night before a critical day (an interview, defense, competition, etc.), you’re more likely to tell yourself…",
+      options: [
+        { text: "\"Treat it as a serious experience—whatever the outcome, see the process clearly.\"", type: "hamlet", nextQId: "Q_FINAL" },
+        { text: "\"Whatever happens, stop running away from it.\"", type: "lear", nextQId: "Q_FINAL" },
+        { text: "\"Since I’ve come this far, I might as well bet everything on it.\"", type: "macbeth", nextQId: "Q_FINAL" },
+        { text: "\"If I mess this up, I’ll still learn to carry the consequences.\"", type: "othello", nextQId: "Q_FINAL" }
+      ]
+    },
+
+    // ===== B Path (more social / witty) =====
+
+    "Q2_B": {
+      scene: "court-gossip",
+      text: "At a gathering, someone makes a slightly harsh joke at your expense. You…",
+      options: [
+        { text: "Fire back immediately with a sharper, funnier line.", type: "beatrice", nextQId: "Q3_B" },
+        { text: "Laugh it off and smoothly steer the topic elsewhere.", type: "falstaff", nextQId: "Q3_B" },
+        { text: "Catch their line and flip it into a topic you’re comfortable with.", type: "rosalind", nextQId: "Q3_B" },
+        { text: "Remember it and later talk one-on-one about boundaries.", type: "portia", nextQId: "Q3_B" }
+      ]
+    },
+
+    "Q3_B": {
+      scene: "deep-forest",
+      text: "You suddenly have to attend an event in a circle you know almost nothing about (new club, new industry, etc.). You…",
+      options: [
+        { text: "Treat it as a chance to try on a new \"role\" and enjoy the switch.", type: "viola", nextQId: "Q4_B" },
+        { text: "Turn your personality up a bit so people remember you more easily.", type: "falstaff", nextQId: "Q4_B" },
+        { text: "Lead with a reliable, steady image and slowly show your humor later.", type: "portia", nextQId: "Q4_B" },
+        { text: "Mostly listen at first, adding a few comments at key moments.", type: "horatio", nextQId: "Q4_B" }
+      ]
+    },
+
+    "Q4_B": {
+      scene: "comedy-street",
+      text: "Someone you care about is angry with you because of a misunderstanding that’s hard to explain quickly. You…",
+      options: [
+        { text: "Show you care through actions first, then explain when they’re calmer.", type: "viola", nextQId: "Q5_B" },
+        { text: "Apologize directly, but still explain things with a bit of playful wit.", type: "beatrice", nextQId: "Q5_B" },
+        { text: "Create a small \"scenario\" where they naturally discover the truth.", type: "rosalind", nextQId: "Q5_B" },
+        { text: "Prepare something concrete—time, help, or a gift—to show your sincerity.", type: "portia", nextQId: "Q5_B" }
+      ]
+    },
+
+    "Q5_B": {
+      scene: "court-gossip",
+      text: "You and friends plan a prank that might make someone slightly embarrassed if it goes wrong. You…",
+      options: [
+        { text: "Take over the lines to keep it funny but not cruel.", type: "beatrice", nextQId: "Q6_B" },
+        { text: "Tone the prank down so the mood stays fun, not hurtful.", type: "rosalind", nextQId: "Q6_B" },
+        { text: "Suggest changing the target or the method to avoid singling someone out.", type: "portia", nextQId: "Q6_B" },
+        { text: "Go ahead with it, then treat them afterward as an apology.", type: "falstaff", nextQId: "Q6_B" }
+      ]
+    },
+
+    "Q6_B": {
+      scene: "garden-sunlit",
+      text: "Two invitations land on the same weekend: a long-awaited hangout with old friends, and a date that could move a relationship forward. You…",
+      options: [
+        { text: "Choose old friends; romance can wait, but you don’t want to flake on them.", type: "beatrice", nextQId: "Q7_B" },
+        { text: "Choose the date; chances like that are rare.", type: "viola", nextQId: "Q7_B" },
+        { text: "Try to juggle both—split your time and show up to each.", type: "rosalind", nextQId: "Q7_B" },
+        { text: "Explain the clash honestly and let people decide what matters most to them.", type: "portia", nextQId: "Q7_B" }
+      ]
+    },
+
+    "Q7_B": {
+      scene: "comedy-street",
+      text: "Money is tight. You can either treat yourself to a good meal or buy a small but meaningful keepsake. You…",
+      options: [
+        { text: "Go for the meal; a good mood matters most.", type: "falstaff", nextQId: "Q8_B" },
+        { text: "Choose the keepsake; it will remind you of this time.", type: "portia", nextQId: "Q8_B" },
+        { text: "Pick something small you can both share and remember.", type: "rosalind", nextQId: "Q8_B" },
+        { text: "Buy something ordinary and \"seal\" it with a funny story.", type: "beatrice", nextQId: "Q8_B" }
+      ]
+    },
+
+    "Q8_B": {
+      scene: "study-room",
+      text: "People around you assume you’re very close (or even romantically involved) with someone, but you’re actually not. You…",
+      options: [
+        { text: "Let it play out for a while and see where it goes.", type: "rosalind", nextQId: "Q9_B" },
+        { text: "Gently clarify at the right moment without embarrassing anyone.", type: "viola", nextQId: "Q9_B" },
+        { text: "Deny it with sharp humor, teasing everyone’s imagination.", type: "beatrice", nextQId: "Q9_B" },
+        { text: "Don’t rush to correct it; the people who matter know the truth.", type: "horatio", nextQId: "Q9_B" }
+      ]
+    },
+
+    "Q9_B": {
+      scene: "deep-forest",
+      text: "During a late-night talk, someone asks, “What are you most afraid of lately?” You’re more likely to say…",
+      options: [
+        { text: "\"I’m afraid of becoming so serious that I can’t laugh at myself anymore.\"", type: "falstaff", nextQId: "Q10_B" },
+        { text: "\"I’m afraid to admit I care more than I show.\"", type: "viola", nextQId: "Q10_B" },
+        { text: "\"I’m afraid people will stop telling me the truth one day.\"", type: "portia", nextQId: "Q10_B" },
+        { text: "\"I’m afraid a lot of stories will have to end before I can make them truly wild.\"", type: "rosalind", nextQId: "Q10_B" }
+      ]
+    },
+
+    "Q10_B": {
+      scene: "comedy-street",
+      text: "If you had to clear up a bunch of misunderstandings in front of many people at once, how would you stage that “explanation scene”?",
+      options: [
+        { text: "Let everyone first tell their own version, then compare and laugh together.", type: "rosalind", nextQId: "Q_FINAL" },
+        { text: "Start with a few sharp, honest lines, and then land softly at the end.", type: "beatrice", nextQId: "Q_FINAL" },
+        { text: "Make it look like a mock trial that ends with mercy for all.", type: "portia", nextQId: "Q_FINAL" },
+        { text: "Feed everyone first, then casually say, \"It was never that serious anyway.\" ", type: "falstaff", nextQId: "Q_FINAL" }
+      ]
+    },
+
+    "Q_FINAL": {
+      scene: "garden-sunlit",
+      text: "What quality do you consider most vital in a complex relationship?",
+      options: [
+        { text: "Unconditional loyalty, even if it means sacrifice.", type: "othello" },
+        { text: "Clear judgment, not being deceived by appearances.", type: "hamlet" },
+        { text: "Flexible adaptability, knowing when to yield and when to stand.", type: "viola" },
+        { text: "Unceasing humor and the joy of life.", type: "falstaff" }
+      ]
+    }
+  }
+};
+
+
+    
+    // --- 角色结果描述配置 (与之前一致) ---
+    const resultProfilesByLang = {
+      zh: {
+        hamlet: { name: "哈姆雷特 (Hamlet)", tagline: "To be, or not to be...", desc: "你敏感细腻，对真相有执念。虽然容易犹豫，但你从不欺骗自己的灵魂。你拥有深刻的道德感和内省精神，是思考者而非行动者。" },
+        macbeth: { name: "麦克白 (Macbeth)", tagline: "Fair is foul, and foul is fair.", desc: "你雄心勃勃，拥有成为伟大人物的潜能，但你的抱负可能让你走上不归路。你相信命运，更相信自己用双手改变命运的力量。" },
+        lear: { name: "李尔王 (King Lear)", tagline: "Blow, winds, and crack your cheeks!", desc: "你情感炽烈且强大，但容易被表面现象蒙蔽。一旦遭遇背叛，你内心的风暴将无人能平息。你追求忠诚，但往往因此而痛苦。" },
+        othello: { name: "奥赛罗 (Othello)", tagline: "O, beware, my lord, of jealousy!", desc: "你真诚而正直，但你的爱与信任是双刃剑。你容易被花言巧语所蛊惑，一旦嫉妒的火焰燃起，便会带来毁灭性的后果。" },
+        viola: { name: "薇奥拉 (Viola)", tagline: "A blank 'twixt bud and bloom.", desc: "你适应力强，善于隐藏真实的自我。你在混乱中保持着优雅和智慧，能够巧妙地处理复杂的情感和局面，是默默奉献的英雄。" },
+        falstaff: { name: "福斯塔夫 (Falstaff)", tagline: "I am not only witty in myself, but the cause that wit is in other men.", desc: "你玩世不恭，幽默感十足。你将生活视为一场盛大的宴会，拒绝一切严肃的束缚，用智慧和美食征服世界。" },
+        rosalind: { name: "罗瑟琳 (Rosalind)", tagline: "I will be more giddy in my revolution.", desc: "你机智、充满活力和魅力。你能够轻松驾驭语言，无论是女装还是男装，你都能成为故事的主导者，用乐观和智慧解决问题。" },
+        beatrice: { name: "贝特丽丝 (Beatrice)", tagline: "I would rather hear my dog bark at a crow than a man swear he loves me.", desc: "你言语犀利，心直口快，擅长用讽刺和机智来保护自己。你拥有独立强大的灵魂，对虚伪保持着警惕和不屑。" },
+        horatio: { name: "霍雷修 (Horatio)", tagline: "A truant disposition, good my lord.", desc: "你忠诚、冷静、可靠。在所有人被情感淹没时，只有你能够保持清醒的判断力。你是故事的见证者和幸存者，是真正的朋友。" },
+        portia: { name: "鲍西亚 (Portia)", tagline: "The quality of mercy is not strain'd.", desc: "你美丽、富有且智慧。你相信法律和秩序，但在必要时，你更愿意伸张正义和仁慈。你拥有高尚的品格和坚定的信念。" },
+        titania: { name: "蒂塔妮娅 (Titania)", tagline: "What angel wakes me from my flowery bed?", desc: "你充满奇幻与浪漫。你追求美好的事物，容易被幻想和情感驱动。你拥有掌控自然的力量，但也会因为小小的嫉妒而陷入麻烦。" },
+        prospero: { name: "普洛斯彼罗 (Prospero)", tagline: "Our revels now are ended.", desc: "你拥有深厚的学识和强大的魔力。你曾经遭受背叛，现在致力于用自己的力量恢复秩序和正义。你是一位高明的策划者和控制者。" }
+      },
+      en: {
+        hamlet: { name: "Hamlet", tagline: "To be, or not to be...", desc: "You are sensitive and fixated on truth. Though prone to hesitation, you never deceive your own soul. You possess a deep sense of morality and introspection, a profound thinker rather than a quick actor." },
+        macbeth: { name: "Macbeth", tagline: "Fair is foul, and foul is fair.", desc: "You are fiercely ambitious, capable of great deeds, but your drive might lead you down a dangerous path. You believe in destiny, but more so in your power to force its hand." },
+        lear: { name: "King Lear", tagline: "Blow, winds, and crack your cheeks!", desc: "Your emotions are intense and powerful, yet you are easily misled by appearances. Once betrayed, the storm within you is unstoppable. You seek genuine devotion, but often find only pain." },
+        othello: { name: "Othello", tagline: "O, beware, my lord, of jealousy!", desc: "You are sincere and noble, but your profound love and trust are your greatest weaknesses. Easily manipulated by lies, the flame of jealousy, once lit, leads to ruin." },
+        viola: { name: "Viola", tagline: "A blank 'twixt bud and bloom.", desc: "You are highly adaptable and adept at masking your true self. You maintain grace and wit amidst chaos, skillfully navigating complex emotional situations as an unsung hero." },
+        falstaff: { name: "Falstaff", tagline: "I am not only witty in myself, but the cause that wit is in other men.", desc: "You are a master of irreverence and humor. You view life as a grand feast, rejecting all serious constraints, conquering the world with wit and good cheer." },
+        rosalind: { name: "Rosalind", tagline: "I will be more giddy in my revolution.", desc: "You are witty, vibrant, and highly charismatic. You effortlessly command language and become the dominant force in any story, resolving conflicts with optimism and sharp intelligence." },
+        beatrice: { name: "Beatrice", tagline: "I would rather hear my dog bark at a crow than a man swear he loves me.", desc: "You possess a sharp tongue and a quick wit, often using sarcasm to protect a vulnerable heart. You have a fiercely independent spirit and disdain for falsehood." },
+        horatio: { name: "Horatio", tagline: "A truant disposition, good my lord.", desc: "You are loyal, level-headed, and reliable. When everyone else is drowning in emotion, you remain the voice of clear judgment. You are the survivor and the true friend." },
+        portia: { name: "Portia", tagline: "The quality of mercy is not strain'd.", desc: "You are beautiful, wealthy, and profoundly intelligent. You believe in law and order, but when necessary, you champion mercy and justice. You possess noble character and firm conviction." },
+        titania: { name: "Titania", tagline: "What angel wakes me from my flowery bed?", desc: "You are driven by fantasy and romance. You seek out beauty and are guided by emotion and imagination. You command the forces of nature but can be easily distracted by small jealousies." },
+        prospero: { name: "Prospero", tagline: "Our revels now are ended.", desc: "You possess deep learning and powerful magic. Having suffered betrayal, you now use your power to restore order and justice. You are a master manipulator and planner." }
+      }
+    };
+
+    /* ---------- DOM & Logic ---------- */
+    const dynamicBgEl = document.getElementById("dynamic-bg");
+    const screens = document.querySelectorAll(".screen");
+    const langToggle = document.getElementById("lang-toggle");
+    const musicToggle = document.getElementById("music-toggle");
+    const bgmEl = document.getElementById("bgm");
+
+    // Start Screen
+    const modeTexts = document.querySelectorAll(".mode-text");
+    const startBtn = document.getElementById("start-btn");
+
+    // Quiz Screen
+    const optionsListEl = document.getElementById("options-list");
+    const prevBtn = document.getElementById("prev-btn");
+    const nextBtn = document.getElementById("next-btn");
+    const qCounterEl = document.getElementById("question-counter");
+    const qTextEl = document.getElementById("question-text");
+
+    // Result Screen
+    const resultNameEl = document.getElementById("result-name");
+    const resultTaglineEl = document.getElementById("result-tagline");
+    const resultDescEl = document.getElementById("result-desc");
+    const resultPreEl = document.querySelector(".result-pretitle");
+    const restartBtn = document.getElementById("restart-btn");
+    const backHomeBtn = document.getElementById("back-home-btn");
+
+    let questionMap = {}; // Current language question map
+    let quizPathIds = []; // 动态生成的路径：存储用户已回答的问题ID
+    let nextQuestionId = "Q1"; // 下一个要加载的问题ID (初始为Q1)
+    let currentQIndex = 0; // 当前在 quizPathIds 中的索引
+    let scores = {};
+    let userAnswers = {}; // 存储答案：{ questionId: selectedOptionObject }
+    let isMusicPlaying = false;
+    
+    // 初始化问题ID列表
+    const initialQuestionPool = ["Q1", "Q2_A", "Q2_B", "Q3_A", "Q3_B", "Q4_A", "Q4_B", "Q_FINAL"];
+
+    // --- 音频管理 ---
+    function setAudioTrack(src) {
+      // 避免重复加载相同的BGM
+      if (!src) return;
+      if (bgmEl.getAttribute("src") === src) return;
+
+      bgmEl.src = src;
+      if (isMusicPlaying) {
+        bgmEl.play().catch(e => console.log("Audio play failed:", e));
+      }
+    }
+
+    // --- 背景管理 ---
+    function setBg(type, key) {
+      let url = "";
+      let isResultMode = false;
+
+      if (type === "start") {
+        url = resources.start.bg;
+        setAudioTrack(resources.start.bgm);
+      } 
+      else if (type === "scene") {
+        url = resources.scenes[key] || resources.start.bg;
+      } 
+      else if (type === "character") {
+        const charData = resources.characters[key];
+        if (charData) {
+          url = charData.bg;
+          setAudioTrack(charData.bgm);
+        }
+        isResultMode = true;
+      }
+
+      if (url) {
+        dynamicBgEl.style.backgroundImage = `url('${url}')`;
+      }
+
+      if (isResultMode) {
+        dynamicBgEl.classList.add("result-mode");
+      } else {
+        dynamicBgEl.classList.remove("result-mode");
+      }
+    }
+
+    // 初始化
+    setBg("start"); 
+
+    function updateUIText() {
+      const t = texts[currentLang];
+      document.title = t.titleHTML.replace("<br>", " ");
+      document.getElementById("title-start").innerHTML = t.titleHTML;
+      document.getElementById("subtitle-start").innerHTML = t.subtitleStart;
+      document.getElementById("mode-title").textContent = t.modeTitle;
+      document.getElementById("mode-all").textContent = t.modeAll;
+      document.getElementById("mode-tragedy").textContent = t.modeTragedy;
+      document.getElementById("mode-comedy").textContent = t.modeComedy;
+      startBtn.textContent = t.startBtn;
+      
+      prevBtn.textContent = t.prev;
+      // nextBtn文本会在 renderQuestion 中动态更新
+      resultPreEl.textContent = t.resultPre;
+      restartBtn.textContent = t.restart;
+      backHomeBtn.textContent = t.backHome;
+      
+      // 更新问题映射表
+      questionMap = questionsByLang[currentLang];
+
+      // 如果在测试中，刷新当前问题文本和选项
+      if (document.getElementById("quiz-screen").classList.contains("active") && quizPathIds.length > 0) {
+          renderQuestion(currentQIndex);
+      }
+    }
+
+    // Toggle Lang
+    langToggle.addEventListener("click", () => {
+      currentLang = currentLang === "zh" ? "en" : "zh";
+      updateUIText();
+      langToggle.textContent = currentLang === "zh" ? "中文 / EN" : "ZH / English";
+    });
+
+    // Music Control
+    musicToggle.addEventListener("click", () => {
+      if(!isMusicPlaying) {
+        // 确保在尝试播放前有音频源
+        if (!bgmEl.src) setAudioTrack(resources.start.bgm); 
+        bgmEl.play().then(() => {
+          isMusicPlaying = true;
+          musicToggle.textContent = "Sound On";
+          musicToggle.style.color = "var(--accent-color)";
+        }).catch(e => console.log("Audio play failed (user didn't interact):", e));
+      } else {
+        bgmEl.pause();
+        isMusicPlaying = false;
+        musicToggle.textContent = "Sound Off";
+        musicToggle.style.color = "var(--text-muted)";
+      }
+    });
+
+    // Mode Selection
+    modeTexts.forEach(txt => {
+      txt.addEventListener("click", () => {
+        modeTexts.forEach(t => t.classList.remove("active"));
+        txt.classList.add("active");
+        currentMode = txt.dataset.mode;
+      });
+    });
+
+    // Start
+    startBtn.addEventListener("click", () => {
+      // 重置状态
+      scores = {};
+      userAnswers = {};
+      quizPathIds = [];
+      currentQIndex = 0;
+      nextQuestionId = "Q1";
+
+      // 设置初始路径
+      quizPathIds.push("Q1"); 
+
+      // 切换到问答界面
+      switchScreen("quiz-screen");
+      renderQuestion(0);
+    });
+
+    function switchScreen(id) {
+      screens.forEach(s => {
+        s.classList.remove("active");
+        setTimeout(() => { if(!s.classList.contains("active")) s.style.display="none"; }, 800);
+      });
+      const target = document.getElementById(id);
+      target.style.display = "flex";
+      setTimeout(() => target.classList.add("active"), 50);
+
+      if(id === "start-screen") {
+        dynamicBgEl.classList.remove("result-mode");
+        setBg("start");
+      }
+    }
+
+    function renderQuestion(index) {
+      const qId = quizPathIds[index];
+      const q = questionMap[qId];
+      const t = texts[currentLang];
+
+      if (!q) {
+        console.error("Question ID not found:", qId);
+        return;
+      }
+
+      // 标题计数器
+      qCounterEl.textContent = t.questionCounter(index + 1);
+      qTextEl.textContent = q.text;
+
+      // 设置题目背景
+      setBg("scene", q.scene);
+
+      // 分叉逻辑下，我们只允许前进，禁止后退
+      prevBtn.style.visibility = "hidden"; 
+
+      // 检查是否是路径中的最后一题
+      const isLastQ = (qId === "Q_FINAL"); // 终点题只有 Q_FINAL
+      nextBtn.textContent = isLastQ ? t.viewResult : t.next;
+
+      optionsListEl.innerHTML = "";
+      q.options.forEach((opt, i) => {
+        const li = document.createElement("li");
+        li.className = "option-item";
+        li.textContent = opt.text;
+        li.dataset.optionIndex = i; // 存储索引用于查找 nextQId
+        
+        // 恢复用户之前的选择
+        const selectedOption = userAnswers[qId];
+        if (selectedOption && selectedOption.text === opt.text) {
+          li.classList.add("selected");
+        }
+
+        li.addEventListener("click", () => {
+          const siblings = optionsListEl.querySelectorAll(".option-item");
+          siblings.forEach(s => s.classList.remove("selected"));
+          li.classList.add("selected");
+          // 记录完整的选择对象
+          userAnswers[qId] = opt;
+          
+          // 预设下一题ID
+          nextQuestionId = opt.nextQId || null; // 如果是 Q_FINAL，nextQId 会是 null
+        });
+
+        optionsListEl.appendChild(li);
+      });
+    }
+
+    // 由于是分叉逻辑，我们去掉了 prevBtn 的功能
+    prevBtn.addEventListener("click", () => {
+        // ... (Prev button logic is disabled in branching logic)
+    });
+
+    nextBtn.addEventListener("click", () => {
+      const t = texts[currentLang];
+      const currentQId = quizPathIds[currentQIndex];
+      const selectedOption = userAnswers[currentQId];
+
+      if (!selectedOption) {
+        // 使用自定义的模态框代替 alert()
+        const message = document.createElement('div');
+        message.className = 'modal-message';
+        message.style.cssText = 'position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--accent-color); color: white; padding: 20px; border-radius: 8px; z-index: 1000; box-shadow: 0 4px 20px rgba(0,0,0,0.5); font-family: var(--font-zh);';
+        message.textContent = t.selectAlert;
+        document.body.appendChild(message);
+        setTimeout(() => message.remove(), 1500);
+        return;
+      }
+      
+      // 检查是否是终点题
+      if (nextBtn.textContent === t.viewResult) {
+        calcResult();
+        return;
+      }
+
+      // 1. 推进索引
+      currentQIndex++;
+
+      // 2. 根据分支逻辑推进路径
+      if (currentQIndex < quizPathIds.length) {
+          // 如果用户回到了一个已回答的问题（如果启用了Prev），直接渲染
+          renderQuestion(currentQIndex);
+      } else {
+          // 这是新问题，添加到路径中
+          const nextId = nextQuestionId;
+          
+          if (nextId && questionMap[nextId]) {
+              quizPathIds.push(nextId);
+              renderQuestion(currentQIndex);
+          } else {
+             // 路径中的 nextQId 缺失，但不是 Q_FINAL，强制到 Q_FINAL
+             console.warn("Branching logic ended prematurely. Forcing transition to Q_FINAL.");
+             quizPathIds.push("Q_FINAL");
+             renderQuestion(currentQIndex);
+          }
+      }
+    });
+
+    function calcResult() {
+      // 1. 计分
+      scores = {}; // 重置分数
+      for (const qId in userAnswers) {
+        const type = userAnswers[qId].type;
+        if (type) {
+          scores[type] = (scores[type] || 0) + 1;
+        }
+      }
+
+      // 2. 找到得分最高的角色
+      let maxScore = -1;
+      let winner = "";
+      for (let type in scores) {
+        if (scores[type] > maxScore) {
+          maxScore = scores[type];
+          winner = type;
+        }
+      }
+
+      // 3. 检查是否找到赢家 (如果所有答案都为空，则可能没有赢家)
+      if (!winner) {
+          // 默认给一个角色，防止崩溃
+          winner = "hamlet"; 
+      }
+
+      // 4. 根据获胜角色和当前语言加载配置文件
+      const profile = resultProfilesByLang[currentLang][winner];
+      resultNameEl.textContent = profile.name;
+      resultTaglineEl.textContent = profile.tagline;
+      resultDescEl.textContent = profile.desc;
+      
+      // 设置角色专属背景和BGM
+      setBg("character", winner);
+
+      switchScreen("result-screen");
+    }
+
+    restartBtn.addEventListener("click", () => {
+       // 重置所有状态并返回 Q1
+       scores = {};
+       userAnswers = {};
+       quizPathIds = ["Q1"];
+       currentQIndex = 0;
+       nextQuestionId = "Q1";
+
+       switchScreen("quiz-screen");
+       renderQuestion(0);
+    });
+
+    backHomeBtn.addEventListener("click", () => {
+      switchScreen("start-screen");
+    });
+
+    updateUIText();
+
+    // 确保第一次交互时可以播放音乐
+    document.addEventListener('click', function setupAudio() {
+      if (bgmEl.paused && bgmEl.src && isMusicPlaying) {
+          bgmEl.play().catch(e => console.log("Initial audio play failed:", e));
+      }
+      document.removeEventListener('click', setupAudio);
+    });
+  </script>
+</body>
+</html>
